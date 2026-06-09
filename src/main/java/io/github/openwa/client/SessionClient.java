@@ -10,17 +10,17 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Client for the OpenWA Sessions API ({@code /api/sessions}).
+ * Handles all operations related to WhatsApp sessions, such as starting/stopping
+ * the connection, managing the session lifecycle, and retrieving QR codes.
  *
- * <p>Typical usage flow:
+ * <p><strong>Typical Workflow:</strong></p>
  * <ol>
- *   <li>Call {@link #create(String)} to register a session in OpenWA.</li>
- *   <li>Call {@link #start(String)} to launch the headless browser.</li>
- *   <li>Poll {@link #getQRCode(String)} until {@link QRCodeResponse#getStatus()} is
- *       {@code "qr_ready"}, then display the QR code to the user.</li>
- *   <li>The user scans the QR code with their WhatsApp mobile app.</li>
- *   <li>Poll {@link #getStatus(String)} until status is {@code "ready"}.</li>
- *   <li>Send messages via {@link MessageClient}.</li>
+ *   <li>Create a session configuration with {@link #create(String)}.</li>
+ *   <li>Call {@link #start(String)} to launch the internal headless browser.</li>
+ *   <li>Wait and poll {@link #getStatus(String)} until it returns {@code "qr_ready"}.</li>
+ *   <li>Get the base64 QR code with {@link #getQRCode(String)} and display it so the user can scan it.</li>
+ *   <li>Poll {@link #getStatus(String)} again until it reaches {@code "ready"}.</li>
+ *   <li>Begin sending/receiving messages using the {@link MessageClient}.</li>
  * </ol>
  */
 public class SessionClient {
@@ -32,33 +32,36 @@ public class SessionClient {
     }
 
     // =========================================================================
-    // CRUD
+    // CRUD Operations
     // =========================================================================
 
     /**
-     * Creates a new session with the given name.
+     * Registers a new WhatsApp session under a unique name.
+     * Note that the session name must be unique across your OpenWA gateway instance.
      *
-     * @param name unique session name (alphanumeric and hyphens, 3–50 chars)
-     * @return the newly created session
+     * @param name A unique identifier for the session (should contain only alphanumeric characters
+     *             and hyphens, between 3 and 50 characters).
+     * @return The created session details.
      */
     public SessionResponse create(String name) {
         return http.post("/sessions", new CreateSessionRequest(name), SessionResponse.class);
     }
 
     /**
-     * Creates a new session with advanced options.
+     * Registers a new WhatsApp session with advanced configurations, such as custom proxy settings,
+     * browser arguments, or user-agent overrides.
      *
-     * @param request fully populated request body
-     * @return the newly created session
+     * @param request The session creation parameters including proxy configurations.
+     * @return The created session details.
      */
     public SessionResponse create(CreateSessionRequest request) {
         return http.post("/sessions", request, SessionResponse.class);
     }
 
     /**
-     * Returns all sessions registered in OpenWA.
+     * Retrieves a list of all active and inactive sessions registered on this OpenWA gateway.
      *
-     * @return list of all sessions
+     * @return A list of all available sessions.
      */
     public List<SessionResponse> listAll() {
         JavaType listType = http.getMapper()
@@ -68,91 +71,96 @@ public class SessionClient {
     }
 
     /**
-     * Returns a single session by its UUID.
+     * Finds and retrieves details for a single session using its unique UUID.
      *
-     * @param sessionId the session UUID
-     * @return the matching session
+     * @param sessionId The UUID of the session you want to find.
+     * @return The matching session details.
      */
     public SessionResponse findById(String sessionId) {
         return http.get("/sessions/" + sessionId, SessionResponse.class);
     }
 
     /**
-     * Deletes a session and its stored WhatsApp authentication data.
+     * Permanently deletes a session from the gateway, including its cached authentication data
+     * (meaning the user will have to scan the QR code again on the next login attempt).
      *
-     * @param sessionId the session UUID
+     * @param sessionId The UUID of the session to delete.
      */
     public void delete(String sessionId) {
         http.delete("/sessions/" + sessionId);
     }
 
     // =========================================================================
-    // Lifecycle
+    // Lifecycle Management
     // =========================================================================
 
     /**
-     * Starts the headless browser for the session and begins the authentication
-     * handshake with WhatsApp.
+     * Spins up the headless browser instance for this session and starts the authentication handshake.
+     * This will transition the session status to either {@code "initializing"} or {@code "qr_ready"}.
      *
-     * @param sessionId the session UUID
-     * @return updated session (status will be {@code "initializing"} or {@code "qr_ready"})
+     * @param sessionId The UUID of the session to start.
+     * @return The updated session details.
      */
     public SessionResponse start(String sessionId) {
         return http.post("/sessions/" + sessionId + "/start", SessionResponse.class);
     }
 
     /**
-     * Stops the session and disconnects from WhatsApp.
+     * Safely closes the session's browser instance and disconnects it from the WhatsApp servers.
      *
-     * @param sessionId the session UUID
-     * @return updated session (status will be {@code "disconnected"})
+     * @param sessionId The UUID of the session to stop.
+     * @return The updated session details (which will now show a status of {@code "disconnected"}).
      */
     public SessionResponse stop(String sessionId) {
         return http.post("/sessions/" + sessionId + "/stop", SessionResponse.class);
     }
 
     // =========================================================================
-    // QR Code
+    // QR Code Retrieval
     // =========================================================================
 
     /**
-     * Returns the current QR code for the session.
+     * Fetches the current QR code associated with the session.
      *
-     * <p>The {@link QRCodeResponse#getQrCode()} field is a Base64 data-URL
-     * ({@code "data:image/png;base64,..."}).
+     * <p>The returned {@link QRCodeResponse#getQrCode()} contains a Base64-encoded PNG data-URL
+     * (e.g. {@code "data:image/png;base64,..."}) which can be directly embedded in HTML image tags.</p>
      *
-     * <p>This endpoint returns an error if the session is not in the
-     * {@code "qr_ready"} state.
+     * <p><strong>Note:</strong> This method will throw an exception if the session status is not
+     * currently {@code "qr_ready"}.</p>
      *
-     * @param sessionId the session UUID
+     * @param sessionId The UUID of the session.
+     * @return The QR code string and metadata.
      */
     public QRCodeResponse getQRCode(String sessionId) {
         return http.get("/sessions/" + sessionId + "/qr", QRCodeResponse.class);
     }
 
     // =========================================================================
-    // Status shortcut
+    // Convenience Accessors
     // =========================================================================
 
     /**
-     * Convenience method that returns the current status string of the session.
+     * A helper method to quickly check the status string of a session.
      *
-     * <p>Possible values: {@code created}, {@code initializing}, {@code qr_ready},
-     * {@code authenticating}, {@code ready}, {@code disconnected}, {@code failed}.
+     * <p>Common statuses include: {@code created}, {@code initializing}, {@code qr_ready},
+     * {@code authenticating}, {@code ready}, {@code disconnected}, and {@code failed}.</p>
+     *
+     * @param sessionId The UUID of the session.
+     * @return The status string (e.g. "ready" when authenticated and connected).
      */
     public String getStatus(String sessionId) {
         return findById(sessionId).getStatus();
     }
 
     // =========================================================================
-    // Groups
+    // Group Management
     // =========================================================================
 
     /**
-     * Returns the groups the session phone number is a member of.
+     * Lists all WhatsApp group chats that the authenticated user is currently a member of.
      *
-     * @param sessionId the session UUID
-     * @return list of maps with {@code id} and {@code name} keys
+     * @param sessionId The UUID of the session.
+     * @return A list of groups, where each group is represented as a Map containing its ID and name.
      */
     @SuppressWarnings("unchecked")
     public List<Map<String, String>> getGroups(String sessionId) {

@@ -7,10 +7,11 @@ import io.github.openwa.model.message.*;
 import java.util.*;
 
 /**
- * Client for the OpenWA Messages API
- * ({@code /api/sessions/{sessionId}/messages}).
+ * Handles sending messages, media, and interacting with existing chats
+ * for a specific active session.
  *
- * <p>The session must be in {@code "ready"} state before sending any message.
+ * <p><strong>Important Note:</strong> Before sending messages, verify that the target session
+ * is connected and authenticated (its status must be {@code "ready"}).</p>
  */
 public class MessageClient {
 
@@ -21,50 +22,58 @@ public class MessageClient {
     }
 
     // =========================================================================
-    // Text
+    // Text Messages
     // =========================================================================
 
     /**
-     * Sends a plain text message.
+     * Sends a plain text message to a specific contact or group.
      *
-     * @param sessionId     the session UUID
-     * @param chatId        recipient chat ID, e.g. {@code "628123456789@c.us"}
-     * @param text          message text (max 4096 chars)
-     * @return message response containing the WhatsApp message ID and timestamp
+     * @param sessionId The active session's UUID handle.
+     * @param chatId    The recipient's WhatsApp ID (e.g. {@code "1234567890@c.us"} or a bare phone number).
+     *                  If a bare number is provided, the SDK automatically appends {@code "@c.us"}.
+     * @param text      The text content of the message (maximum 4096 characters).
+     * @return A {@link MessageResponse} confirming the message was sent, including the message ID.
      */
     public MessageResponse sendText(String sessionId, String chatId, String text) {
         return sendText(sessionId, new SendTextRequest(normaliseChatId(chatId), text));
     }
 
     /**
-     * Sends a plain text message using a pre-built request object.
+     * Sends a plain text message using a fully custom request model.
+     * Use this when you need finer control over the request payload.
      *
-     * @param sessionId the session UUID
-     * @param request   fully populated send-text request
-     * @return message response containing the WhatsApp message ID and timestamp
+     * @param sessionId The active session's UUID handle.
+     * @param request   The pre-configured message request parameters.
+     * @return A {@link MessageResponse} containing delivery confirmation metadata.
      */
     public MessageResponse sendText(String sessionId, SendTextRequest request) {
         return http.post(messagePath(sessionId) + "/send-text", request, MessageResponse.class);
     }
 
     // =========================================================================
-    // Image
+    // Image Messages
     // =========================================================================
 
     /**
-     * Sends an image from a publicly accessible URL.
+     * Sends an image to a contact by pointing to a publicly accessible URL.
      *
-     * @param sessionId the session UUID
-     * @param chatId    recipient chat ID
-     * @param imageUrl  publicly accessible image URL
-     * @return message response
+     * @param sessionId The active session's UUID handle.
+     * @param chatId    The recipient's WhatsApp ID.
+     * @param imageUrl  The public HTTP or HTTPS URL of the image.
+     * @return A {@link MessageResponse} with delivery details.
      */
     public MessageResponse sendImage(String sessionId, String chatId, String imageUrl) {
         return sendImage(sessionId, chatId, imageUrl, null);
     }
 
     /**
-     * Sends an image from a URL with an optional caption.
+     * Sends an image from a URL, attaching an optional caption to the message.
+     *
+     * @param sessionId The active session's UUID handle.
+     * @param chatId    The recipient's WhatsApp ID.
+     * @param imageUrl  The public HTTP or HTTPS URL of the image.
+     * @param caption   The text caption to display underneath the image (optional).
+     * @return A {@link MessageResponse} with delivery details.
      */
     public MessageResponse sendImage(String sessionId, String chatId, String imageUrl, String caption) {
         SendMediaRequest req = SendMediaRequest.fromUrl(normaliseChatId(chatId), imageUrl);
@@ -73,10 +82,15 @@ public class MessageClient {
     }
 
     /**
-     * Sends a Base64-encoded image.
+     * Sends an image directly using base64 encoded data, bypassing the need for a public URL.
+     * Useful for sending dynamically generated charts, local files, or security-sensitive attachments.
      *
-     * @param base64Data raw Base64 string (without the data-URL prefix)
-     * @param mimetype   e.g. {@code "image/jpeg"} or {@code "image/png"}
+     * @param sessionId  The active session's UUID handle.
+     * @param chatId     The recipient's WhatsApp ID.
+     * @param base64Data The raw Base64 data string (excluding prefixes like "data:image/png;base64,").
+     * @param mimetype   The file's MIME type (e.g. {@code "image/png"}, {@code "image/jpeg"}).
+     * @param caption    The text caption to display underneath the image (optional).
+     * @return A {@link MessageResponse} with delivery details.
      */
     public MessageResponse sendImageBase64(String sessionId, String chatId,
                                            String base64Data, String mimetype, String caption) {
@@ -86,11 +100,18 @@ public class MessageClient {
     }
 
     // =========================================================================
-    // Video
+    // Video Messages
     // =========================================================================
 
     /**
-     * Sends a video from a publicly accessible URL.
+     * Sends a video from a publicly accessible URL, with an optional caption.
+     * Note that video codecs must be compatible with mobile device playback (H.264/AAC MP4 is recommended).
+     *
+     * @param sessionId The active session's UUID handle.
+     * @param chatId    The recipient's WhatsApp ID.
+     * @param videoUrl  The public HTTP or HTTPS URL of the video file.
+     * @param caption   The text caption to display underneath the video (optional).
+     * @return A {@link MessageResponse} with delivery details.
      */
     public MessageResponse sendVideo(String sessionId, String chatId, String videoUrl, String caption) {
         SendMediaRequest req = SendMediaRequest.fromUrl(normaliseChatId(chatId), videoUrl);
@@ -99,16 +120,17 @@ public class MessageClient {
     }
 
     // =========================================================================
-    // Audio / Voice
+    // Audio / Voice Messages
     // =========================================================================
 
     /**
-     * Sends an audio/voice message from a publicly accessible URL.
+     * Sends an audio track or voice note from a public URL.
+     * WhatsApp will automatically try to transcode the source file into a compatible format.
      *
-     * @param sessionId the session UUID
-     * @param chatId    recipient chat ID
-     * @param audioUrl  publicly accessible audio URL
-     * @return message response
+     * @param sessionId The active session's UUID handle.
+     * @param chatId    The recipient's WhatsApp ID.
+     * @param audioUrl  The public HTTP or HTTPS URL of the audio file.
+     * @return A {@link MessageResponse} with delivery details.
      */
     public MessageResponse sendAudio(String sessionId, String chatId, String audioUrl) {
         SendMediaRequest req = SendMediaRequest.fromUrl(normaliseChatId(chatId), audioUrl);
@@ -116,13 +138,18 @@ public class MessageClient {
     }
 
     // =========================================================================
-    // Document / File
+    // Document / File Attachments
     // =========================================================================
 
     /**
-     * Sends a document from a publicly accessible URL.
+     * Sends a generic document or file attachment (like PDFs, ZIPs, spreadsheets) from a URL.
      *
-     * @param filename display name shown to the recipient
+     * @param sessionId   The active session's UUID handle.
+     * @param chatId      The recipient's WhatsApp ID.
+     * @param documentUrl The public HTTP or HTTPS URL of the document.
+     * @param filename    The custom name that will be shown to the recipient (e.g. "Invoice_June.pdf").
+     * @param caption     A text description or caption for the document (optional).
+     * @return A {@link MessageResponse} with delivery details.
      */
     public MessageResponse sendDocument(String sessionId, String chatId,
                                         String documentUrl, String filename, String caption) {
@@ -133,11 +160,19 @@ public class MessageClient {
     }
 
     // =========================================================================
-    // Location
+    // Location Pins
     // =========================================================================
 
     /**
-     * Sends a location pin.
+     * Sends a stylized interactive map location pin to a contact.
+     *
+     * @param sessionId   The active session's UUID handle.
+     * @param chatId      The recipient's WhatsApp ID.
+     * @param latitude    The latitude of the target location.
+     * @param longitude   The longitude of the target location.
+     * @param description A short label/name of the place (e.g., "Main Office").
+     * @param address     The detailed address (e.g., "123 Main St, New York, NY").
+     * @return A {@link MessageResponse} with delivery details.
      */
     public MessageResponse sendLocation(String sessionId, String chatId,
                                         double latitude, double longitude,
@@ -149,14 +184,17 @@ public class MessageClient {
     }
 
     // =========================================================================
-    // Contact card
+    // Contact Cards
     // =========================================================================
 
     /**
-     * Sends a contact card.
+     * Sends a formatted contact card (vCard) directly inside the chat.
      *
-     * @param contactName   display name of the contact
-     * @param contactNumber phone number of the contact (digits only)
+     * @param sessionId     The active session's UUID handle.
+     * @param chatId        The recipient's WhatsApp ID.
+     * @param contactName   The display name of the contact.
+     * @param contactNumber The phone number associated with the contact (digits only).
+     * @return A {@link MessageResponse} with delivery details.
      */
     public MessageResponse sendContact(String sessionId, String chatId,
                                        String contactName, String contactNumber) {
@@ -168,16 +206,17 @@ public class MessageClient {
     }
 
     // =========================================================================
-    // Sticker
+    // Sticker Messages
     // =========================================================================
 
     /**
-     * Sends a sticker from a URL.
+     * Sends a sticker from a public image URL.
+     * For best results, use transparent square WebP or PNG images.
      *
-     * @param sessionId  the session UUID
-     * @param chatId     recipient chat ID
-     * @param stickerUrl publicly accessible sticker image URL
-     * @return message response
+     * @param sessionId  The active session's UUID handle.
+     * @param chatId     The recipient's WhatsApp ID.
+     * @param stickerUrl The public HTTP or HTTPS URL of the image to convert into a sticker.
+     * @return A {@link MessageResponse} with delivery details.
      */
     public MessageResponse sendSticker(String sessionId, String chatId, String stickerUrl) {
         SendMediaRequest req = SendMediaRequest.fromUrl(normaliseChatId(chatId), stickerUrl);
@@ -185,14 +224,17 @@ public class MessageClient {
     }
 
     // =========================================================================
-    // Reply / Forward / React / Delete
+    // Interactivity: Replies, Forwards, Reactions, and Deletions
     // =========================================================================
 
     /**
-     * Replies to an existing message, quoting it.
+     * Replies directly to an existing message in the chat thread, quoting the original message.
      *
-     * @param quotedMessageId the WhatsApp message ID to quote
-     * @param text            reply text
+     * @param sessionId       The active session's UUID handle.
+     * @param chatId          The recipient's WhatsApp ID.
+     * @param quotedMessageId The unique WhatsApp ID of the message you wish to quote/reply to.
+     * @param text            The reply content.
+     * @return A {@link MessageResponse} with delivery details.
      */
     public MessageResponse reply(String sessionId, String chatId,
                                  String quotedMessageId, String text) {
@@ -204,7 +246,13 @@ public class MessageClient {
     }
 
     /**
-     * Forwards a message from one chat to another.
+     * Forwards an existing message to another chat room.
+     *
+     * @param sessionId  The active session's UUID handle.
+     * @param fromChatId The source chat ID where the message currently resides.
+     * @param toChatId   The target chat ID where you want to forward the message.
+     * @param messageId  The unique ID of the message to forward.
+     * @return A {@link MessageResponse} with delivery details.
      */
     public MessageResponse forward(String sessionId, String fromChatId,
                                    String toChatId, String messageId) {
@@ -216,8 +264,13 @@ public class MessageClient {
     }
 
     /**
-     * Adds or removes an emoji reaction to a message.
-     * Pass an empty string for {@code emoji} to remove an existing reaction.
+     * Adds or removes an emoji reaction to a specific message.
+     *
+     * @param sessionId The active session's UUID handle.
+     * @param chatId    The chat ID where the target message is located.
+     * @param messageId The unique ID of the target message.
+     * @param emoji     The emoji character to react with (e.g. "👍", "❤️").
+     *                  Pass an empty string {@code ""} or {@code null} to remove a previous reaction.
      */
     public void react(String sessionId, String chatId, String messageId, String emoji) {
         Map<String, String> body = new HashMap<String, String>();
@@ -228,10 +281,14 @@ public class MessageClient {
     }
 
     /**
-     * Deletes a message.
+     * Deletes a previously sent message.
      *
-     * @param forEveryone if {@code true} the message is deleted for both parties;
-     *                    otherwise only for the session owner
+     * @param sessionId   The active session's UUID handle.
+     * @param chatId      The chat ID containing the message.
+     * @param messageId   The unique ID of the message to delete.
+     * @param forEveryone If {@code true}, tries to delete/recall the message for all participants
+     *                    in the chat (subject to WhatsApp's timeframe limits). If {@code false},
+     *                    deletes the message locally for the session user only.
      */
     public void deleteMessage(String sessionId, String chatId,
                               String messageId, boolean forEveryone) {
@@ -243,27 +300,29 @@ public class MessageClient {
     }
 
     // =========================================================================
-    // Bulk messaging
+    // Bulk Messaging
     // =========================================================================
 
     /**
-     * Submits a bulk (batch) message request.
+     * Submits a list of messages to be sent out in a bulk batch.
      *
-     * <p>Messages are processed asynchronously with a configurable delay
-     * between each send to avoid spam detection.
+     * <p>OpenWA processes bulk messages asynchronously using internal rate-limiting delays
+     * to avoid triggering WhatsApp's spam-detection algorithms.</p>
      *
-     * @param sessionId the session UUID
-     * @param request   up to 100 messages per call
-     * @return batch response with a {@code batchId} for polling status
+     * @param sessionId The active session's UUID handle.
+     * @param request   The bulk request payload containing multiple recipient messages (up to 100).
+     * @return A {@link BulkMessageResponse} containing a {@code batchId} to track status.
      */
     public BulkMessageResponse sendBulk(String sessionId, SendBulkMessageRequest request) {
         return http.post(messagePath(sessionId) + "/send-bulk", request, BulkMessageResponse.class);
     }
 
     /**
-     * Polls the status of an in-progress or completed batch.
+     * Retrieves the current status, progress, and error counts of an active or completed bulk batch.
      *
-     * @return raw status map from the API
+     * @param sessionId The active session's UUID handle.
+     * @param batchId   The UUID of the bulk batch to poll.
+     * @return A map containing batch progress metrics (e.g. processed, failed, total).
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> getBatchStatus(String sessionId, String batchId) {
@@ -271,7 +330,12 @@ public class MessageClient {
     }
 
     /**
-     * Cancels an in-progress batch.
+     * Instructs the gateway to cancel a running bulk batch.
+     * Any messages in the queue that have not yet been transmitted will be discarded.
+     *
+     * @param sessionId The active session's UUID handle.
+     * @param batchId   The UUID of the bulk batch to cancel.
+     * @return A map confirming cancellation status.
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> cancelBatch(String sessionId, String batchId) {
@@ -279,16 +343,17 @@ public class MessageClient {
     }
 
     // =========================================================================
-    // Message history
+    // Message History Retrieval
     // =========================================================================
 
     /**
-     * Retrieves stored message history for a session.
+     * Fetches message history logs from the OpenWA gateway.
      *
-     * @param sessionId the session UUID
-     * @param chatId    optional – filter by chat ID; pass {@code null} for all chats
-     * @param limit     optional – max messages to return (default 50)
-     * @param offset    optional – pagination offset
+     * @param sessionId The active session's UUID handle.
+     * @param chatId    Optional. Filter history by a specific chat/contact ID (pass {@code null} to fetch from all chats).
+     * @param limit     Optional. Maximum number of messages to return (defaults to 50 if {@code null}).
+     * @param offset    Optional. Pagination offset (defaults to 0 if {@code null}).
+     * @return A list of message details represented as unstructured JSON-like maps.
      */
     @SuppressWarnings("unchecked")
     public List<Map<String, Object>> getMessages(String sessionId,
@@ -322,8 +387,11 @@ public class MessageClient {
     }
 
     /**
-     * Appends {@code "@c.us"} to bare phone numbers.
-     * Strings already containing {@code "@"} are returned unchanged.
+     * Utility method to format phone numbers to WhatsApp's expected syntax.
+     * If the ID doesn't contain an {@code "@"} character, it will append {@code "@c.us"}.
+     *
+     * @param chatId The raw phone number or contact ID.
+     * @return The formatted chat ID.
      */
     public static String normaliseChatId(String chatId) {
         if (chatId == null) return null;

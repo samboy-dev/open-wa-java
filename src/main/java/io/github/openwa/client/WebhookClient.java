@@ -10,12 +10,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Client for the OpenWA Webhooks API
- * ({@code /api/sessions/{sessionId}/webhooks}).
+ * Handles registration and management of webhook callbacks.
  *
- * <p>Webhooks allow OpenWA to push WhatsApp events (incoming messages,
- * session status changes, etc.) to your application's HTTP endpoint in
- * real time, so you do not need to poll the API.
+ * <p>Webhooks allow OpenWA to push events (such as incoming messages, status updates,
+ * or participant changes) in real time to your system via HTTP POST payloads. This eliminates
+ * the need for resource-intensive polling.</p>
  */
 public class WebhookClient {
 
@@ -26,16 +25,16 @@ public class WebhookClient {
     }
 
     // =========================================================================
-    // CRUD
+    // CRUD Operations
     // =========================================================================
 
     /**
-     * Creates a webhook for the given session.
+     * Registers a new webhook callback URL to receive notifications for specific events.
      *
-     * @param sessionId the session UUID
-     * @param url       the HTTPS endpoint that will receive webhook payloads
-     * @param events    event types to subscribe to
-     * @return the created webhook
+     * @param sessionId The UUID of the session to bind the webhook to.
+     * @param url       The HTTPS endpoint on your server that will receive the JSON payloads.
+     * @param events    One or more events to subscribe to (e.g. {@code "message.received"}, {@code "session.status"}).
+     * @return The registered webhook details.
      */
     public WebhookResponse create(String sessionId, String url, String... events) {
         CreateWebhookRequest req = new CreateWebhookRequest(url, Arrays.asList(events));
@@ -43,21 +42,22 @@ public class WebhookClient {
     }
 
     /**
-     * Creates a webhook using a fully populated request object.
+     * Registers a webhook using a pre-configured request payload.
+     * Use this when setting advanced properties like HMAC signature secrets or custom headers.
      *
-     * @param sessionId the session UUID
-     * @param request   fully populated webhook request
-     * @return the created webhook
+     * @param sessionId The UUID of the session to bind the webhook to.
+     * @param request   The configured webhook parameters.
+     * @return The registered webhook details.
      */
     public WebhookResponse create(String sessionId, CreateWebhookRequest request) {
         return http.post(webhookPath(sessionId), request, WebhookResponse.class);
     }
 
     /**
-     * Lists all webhooks registered for a session.
+     * Retrieves all webhooks configured for a specific session.
      *
-     * @param sessionId the session UUID
-     * @return list of webhooks for the session
+     * @param sessionId The UUID of the session.
+     * @return A list of active webhooks.
      */
     public List<WebhookResponse> listBySession(String sessionId) {
         JavaType listType = http.getMapper()
@@ -67,49 +67,52 @@ public class WebhookClient {
     }
 
     /**
-     * Returns a single webhook by its UUID.
+     * Finds and retrieves metadata for a single webhook by its UUID.
      *
-     * @param sessionId the session UUID
-     * @param webhookId the webhook UUID
-     * @return the matching webhook
+     * @param sessionId The UUID of the session.
+     * @param webhookId The UUID of the webhook.
+     * @return The matching webhook details.
      */
     public WebhookResponse findById(String sessionId, String webhookId) {
         return http.get(webhookPath(sessionId) + "/" + webhookId, WebhookResponse.class);
     }
 
     /**
-     * Updates a webhook (URL, events, secret, headers, retryCount, active flag).
+     * Modifies an existing webhook, such as updating its callback URL, modifying the subscribed
+     * events list, changing authentication headers, or toggling the active status.
      *
-     * @param sessionId the session UUID
-     * @param webhookId the webhook UUID
-     * @param updates   map of fields to update
-     * @return the updated webhook
+     * @param sessionId The UUID of the session.
+     * @param webhookId The UUID of the webhook.
+     * @param updates   A map of keys and their new values (e.g., URL, events, active flag).
+     * @return The updated webhook details.
      */
     public WebhookResponse update(String sessionId, String webhookId, Map<String, Object> updates) {
         return http.put(webhookPath(sessionId) + "/" + webhookId, updates, WebhookResponse.class);
     }
 
     /**
-     * Permanently deletes a webhook.
+     * Permanently deletes a webhook registration. The gateway will immediately stop pushing events
+     * to the target callback URL.
      *
-     * @param sessionId the session UUID
-     * @param webhookId the webhook UUID
+     * @param sessionId The UUID of the session.
+     * @param webhookId The UUID of the webhook to delete.
      */
     public void delete(String sessionId, String webhookId) {
         http.delete(webhookPath(sessionId) + "/" + webhookId);
     }
 
     // =========================================================================
-    // Test
+    // Diagnostic Tools
     // =========================================================================
 
     /**
-     * Sends a test payload to the webhook URL and returns the result.
+     * Triggers a test notification (ping payload) to the webhook's registered URL.
+     * Use this method to verify that your endpoint is reachable and returns a 200 OK status.
      *
-     * @param sessionId the session UUID
-     * @param webhookId the webhook UUID
-     * @return map with {@code success} (boolean), optional {@code statusCode} (int),
-     *         and optional {@code error} (string) keys
+     * @param sessionId The UUID of the session.
+     * @param webhookId The UUID of the webhook.
+     * @return A result map detailing the connection outcome (contains {@code success},
+     *         and optional {@code statusCode} / {@code error} messages).
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> test(String sessionId, String webhookId) {

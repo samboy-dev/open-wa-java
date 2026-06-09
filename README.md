@@ -1,7 +1,23 @@
 # OpenWA Java SDK
 
-A Java 8 SDK for the [OpenWA](https://github.com/rmyndharis/OpenWA) WhatsApp API Gateway.
-Provides a clean, typed API client for your Spring Boot 2.x projects.
+[![Java Version](https://img.shields.io/badge/Java-8%2B-blue.svg)](https://www.oracle.com/java/technologies/javase-downloads.html)
+[![Maven Central](https://img.shields.io/badge/Maven%20Central-1.0.0-green.svg)](https://search.maven.org/)
+[![License](https://img.shields.io/badge/License-MIT-purple.svg)](https://opensource.org/licenses/MIT)
+
+A lightweight, high-performance, and pluggable Java 8+ SDK for the [OpenWA WhatsApp API Gateway](https://github.com/rmyndharis/OpenWA).
+
+This SDK provides a fully-typed Java API to control WhatsApp sessions, send text/media messages, configure webhooks, and manage API keys. It works seamlessly in both standalone Java applications and Spring Boot projects.
+
+---
+
+## Key Features
+
+- **Java 8+ Compatibility**: Built on Java 8 to support legacy and modern enterprise environments alike.
+- **Zero Hard HTTP Dependencies**: No hard classpath requirements for OkHttp or Spring! Use our pluggable HTTP transport mechanism.
+- **OkHttp Support (Auto-detected)**: Automatically uses OkHttp if detected on the classpath.
+- **Spring Boot Support (Auto-configured)**: Integrates directly with Spring Boot's auto-config mechanism and can use `RestTemplate` as the underlying HTTP engine.
+- **Fully Typed Models**: Complete set of request/response objects for all OpenWA endpoints.
+- **Thread-Safe**: Client instances and their sub-clients are entirely thread-safe and reusable.
 
 ---
 
@@ -12,53 +28,38 @@ open-wa-java/
 ├── pom.xml
 └── src/
     ├── main/java/io/github/openwa/
-    │   ├── OpenWAClient.java                   ← Main entry point / builder
+    │   ├── OpenWAClient.java                   ← Main builder & entry point
     │   ├── exception/
-    │   │   └── OpenWAException.java            ← Runtime exception
+    │   │   └── OpenWAException.java            ← Runtime exceptions mapping status codes
     │   ├── http/
-    │   │   └── OpenWAHttpClient.java           ← Internal HTTP transport (OkHttp)
+    │   │   ├── HttpTransport.java              ← Pluggable transport interface
+    │   │   ├── OkHttpTransport.java            ← OkHttp 3.x implementation (Optional)
+    │   │   ├── RestTemplateTransport.java      ← Spring RestTemplate adapter (Optional)
+    │   │   └── OpenWAHttpClient.java           ← Core JSON/HTTP execution layer
     │   ├── client/
-    │   │   ├── SessionClient.java              ← Session lifecycle management
-    │   │   ├── MessageClient.java              ← All message types
-    │   │   ├── AuthClient.java                 ← API key management
-    │   │   └── WebhookClient.java              ← Webhook management
+    │   │   ├── SessionClient.java              ← Session lifecycle (create, start, qr code)
+    │   │   ├── MessageClient.java              ← Chat messages (text, image, audio, bulk)
+    │   │   ├── AuthClient.java                 ← API key creation & management
+    │   │   └── WebhookClient.java              ← Webhook endpoints registration
     │   ├── model/
-    │   │   ├── session/
-    │   │   │   ├── CreateSessionRequest.java
-    │   │   │   ├── SessionResponse.java
-    │   │   │   └── QRCodeResponse.java
-    │   │   ├── message/
-    │   │   │   ├── SendTextRequest.java
-    │   │   │   ├── SendMediaRequest.java
-    │   │   │   ├── SendLocationRequest.java
-    │   │   │   ├── SendBulkMessageRequest.java
-    │   │   │   ├── MessageResponse.java
-    │   │   │   └── BulkMessageResponse.java
-    │   │   ├── auth/
-    │   │   │   ├── CreateApiKeyRequest.java
-    │   │   │   └── ApiKeyResponse.java
-    │   │   └── webhook/
-    │   │       ├── CreateWebhookRequest.java
-    │   │       └── WebhookResponse.java
+    │   │   ├── session/                        ← Session Request/Response models
+    │   │   ├── message/                        ← Message Request/Response models
+    │   │   ├── auth/                           ← Auth Request/Response models
+    │   │   └── webhook/                        ← Webhook Request/Response models
     │   └── spring/
-    │       ├── OpenWAProperties.java           ← @ConfigurationProperties
-    │       └── OpenWAAutoConfiguration.java    ← Spring Boot auto-config
+    │       ├── OpenWAProperties.java           ← Spring @ConfigurationProperties
+    │       └── OpenWAAutoConfiguration.java    ← Spring Boot auto-config bootstrap
     └── test/java/io/github/openwa/
-        └── OpenWAClientTest.java               ← Unit tests (MockWebServer)
+        └── OpenWAClientTest.java               ← Integration tests (using MockWebServer)
 ```
 
 ---
 
-## Step 1 — Install the SDK in your Spring Boot project
+## Installation
 
-### Option A: Install to local Maven repository
+### Add Dependency (Maven)
 
-```bash
-cd C:\Users\Sam\Desktop\Workspace\open-wa-java
-mvn install -DskipTests
-```
-
-Then add to your Spring Boot project's `pom.xml`:
+Include the dependency in your `pom.xml`:
 
 ```xml
 <dependency>
@@ -68,233 +69,224 @@ Then add to your Spring Boot project's `pom.xml`:
 </dependency>
 ```
 
-### Option B: Copy source files directly
+#### Choose Your HTTP Client (Optional)
 
-Copy the entire `src/main/java/io/github/openwa/` folder into your project's source tree.
-Make sure you have these dependencies in **your** Spring Boot project's `pom.xml`:
+By default, the SDK compiles with OkHttp and Spring Web marked as **optional dependencies**. This means you must add your preferred client library to your project:
 
+**Option A: Using OkHttp (Recommended for standalone applications)**
 ```xml
-<!-- OkHttp 3.x (Java 8 compatible) -->
 <dependency>
     <groupId>com.squareup.okhttp3</groupId>
     <artifactId>okhttp</artifactId>
     <version>3.14.9</version>
 </dependency>
+```
 
-<!-- Jackson -->
+**Option B: Using Spring Web (Recommended for Spring Boot applications)**
+```xml
 <dependency>
-    <groupId>com.fasterxml.jackson.core</groupId>
-    <artifactId>jackson-databind</artifactId>
-</dependency>
-<dependency>
-    <groupId>com.fasterxml.jackson.datatype</groupId>
-    <artifactId>jackson-datatype-jsr310</artifactId>
+    <groupId>org.springframework</groupId>
+    <artifactId>spring-web</artifactId>
+    <version>5.3.31</version>
 </dependency>
 ```
 
 ---
 
-## Step 2 — Configure your Spring Boot application
+## Configuration & Usage
 
-Add to `application.properties`:
+### 1. Plain Java Setup
 
-```properties
-openwa.base-url=http://localhost:2785
-openwa.api-key=dev-admin-key
-openwa.connect-timeout=10
-openwa.read-timeout=30
-openwa.write-timeout=30
+If you are writing a standard Java application, instantiate the client using the builder:
+
+```java
+import io.github.openwa.OpenWAClient;
+import io.github.openwa.model.session.SessionResponse;
+
+public class App {
+    public static void main(String[] args) {
+        // OkHttp is auto-detected on the classpath and used by default
+        OpenWAClient client = OpenWAClient.builder()
+                .baseUrl("http://localhost:2785")
+                .apiKey("your-api-key")
+                .connectTimeout(10) // seconds
+                .readTimeout(30)    // seconds
+                .build();
+
+        // Retrieve sessions
+        for (SessionResponse session : client.sessions().listAll()) {
+            System.out.println("Active Session: " + session.getId());
+        }
+    }
+}
 ```
 
-Or `application.yml`:
+### 2. Spring Boot Integration
+
+The SDK comes with built-in auto-configuration. If `openwa.api-key` is configured, the SDK automatically registers `OpenWAClient` and all sub-clients (`SessionClient`, `MessageClient`, `AuthClient`, `WebhookClient`) as Spring Beans.
+
+#### Step A: Configure Properties
+
+Add the properties to your `application.yml` or `application.properties`:
 
 ```yaml
 openwa:
   base-url: http://localhost:2785
-  api-key: dev-admin-key
+  api-key: dev-admin-key # Replace with your secure OpenWA key
   connect-timeout: 10
   read-timeout: 30
   write-timeout: 30
 ```
 
-> **Note:** The default API key printed by OpenWA on first startup in development mode is `dev-admin-key`.
-> In production, OpenWA generates a secure random key (`owa_k1_...`). Check the console output or the `data/.api-key` file.
+#### Step B: HTTP Transport Auto-Resolution in Spring Boot
+The SDK will resolve the HTTP library dynamically during autoconfiguration:
+1. If a bean implementing `HttpTransport` is found, it uses it.
+2. If a `RestTemplate` bean is found in the Spring application context, the SDK wraps it in a `RestTemplateTransport` automatically (preventing classpath class-loading errors if OkHttp is not in your project).
+3. Otherwise, it falls back to auto-detecting OkHttp on the classpath.
 
----
-
-## Step 3 — Use the SDK in your Spring Boot service
+#### Step C: Inject and Use
 
 ```java
 import io.github.openwa.client.MessageClient;
 import io.github.openwa.client.SessionClient;
-import io.github.openwa.model.session.QRCodeResponse;
-import io.github.openwa.model.session.SessionResponse;
 import io.github.openwa.model.message.MessageResponse;
+import io.github.openwa.model.session.SessionResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
-public class WhatsAppService {
+public class NotificationService {
 
-    // Inject individual clients directly — auto-configured by the SDK
     @Autowired
     private SessionClient sessionClient;
 
     @Autowired
     private MessageClient messageClient;
 
-    /**
-     * Full workflow: create session → start → wait for QR → send message
-     */
-    public String setupAndSend(String sessionName, String phoneNumber, String message) {
-
-        // 1. Create the session
+    public void sendWhatsAppAlert(String sessionName, String targetPhone, String alertMessage) {
+        // Create session if it doesn't exist
         SessionResponse session = sessionClient.create(sessionName);
         String sessionId = session.getId();
-        System.out.println("Session created: " + sessionId);
-
-        // 2. Start the WhatsApp Web browser connection
+        
+        // Connect the session to WhatsApp web
         sessionClient.start(sessionId);
 
-        // 3. Poll until QR code is ready (usually takes 2-5 seconds)
-        QRCodeResponse qr = null;
-        for (int i = 0; i < 30; i++) {
-            try { Thread.sleep(2000); } catch (InterruptedException ignored) {}
-            String status = sessionClient.getStatus(sessionId);
-            if ("qr_ready".equals(status)) {
-                qr = sessionClient.getQRCode(sessionId);
-                break;
-            }
-            if ("ready".equals(status)) break; // Already authenticated
-        }
-
-        if (qr != null) {
-            // Display this to the user — it's a Base64 data-URL image
-            System.out.println("QR Code (scan with WhatsApp app): " + qr.getQrCode());
-
-            // 4. Wait for the user to scan (poll for ready status)
-            for (int i = 0; i < 60; i++) {
-                try { Thread.sleep(3000); } catch (InterruptedException ignored) {}
-                if ("ready".equals(sessionClient.getStatus(sessionId))) {
-                    System.out.println("Session authenticated!");
-                    break;
-                }
-            }
-        }
-
-        // 5. Send the message
-        // phoneNumber can be bare digits ("628123456789") or with suffix ("628123456789@c.us")
-        MessageResponse result = messageClient.sendText(sessionId, phoneNumber, message);
-        System.out.println("Message sent: " + result.getMessageId());
-        return result.getMessageId();
+        // Send a text message (the SDK automatically appends '@c.us' for bare numbers)
+        MessageResponse response = messageClient.sendText(sessionId, targetPhone, alertMessage);
+        System.out.println("Alert sent successfully. Message ID: " + response.getMessageId());
     }
 }
 ```
 
 ---
 
-## Complete API Reference
+## Detailed Pluggable Transports
 
-### SessionClient
+If you have specific networking requirements (proxies, custom headers, SSL configurations), you can plug in a custom `HttpTransport` adapter during instantiation:
 
-| Method | Description |
-|---|---|
-| `create(String name)` | Create a new session |
-| `create(CreateSessionRequest)` | Create with proxy options |
-| `listAll()` | List all sessions |
-| `findById(String sessionId)` | Get session details |
-| `delete(String sessionId)` | Delete a session |
-| `start(String sessionId)` | Start WhatsApp connection |
-| `stop(String sessionId)` | Stop WhatsApp connection |
-| `getQRCode(String sessionId)` | Get the QR code to scan |
-| `getStatus(String sessionId)` | Get current status string |
-| `getGroups(String sessionId)` | List groups in this session |
-
-**Session statuses:** `created` → `initializing` → `qr_ready` → `authenticating` → `ready`
-
----
-
-### MessageClient
-
-| Method | Description |
-|---|---|
-| `sendText(sessionId, chatId, text)` | Send text message |
-| `sendImage(sessionId, chatId, imageUrl)` | Send image from URL |
-| `sendImage(sessionId, chatId, imageUrl, caption)` | Send image with caption |
-| `sendImageBase64(sessionId, chatId, base64, mimetype, caption)` | Send Base64 image |
-| `sendVideo(sessionId, chatId, videoUrl, caption)` | Send video from URL |
-| `sendAudio(sessionId, chatId, audioUrl)` | Send audio/voice |
-| `sendDocument(sessionId, chatId, url, filename, caption)` | Send document/file |
-| `sendLocation(sessionId, chatId, lat, lng, description, address)` | Send location pin |
-| `sendContact(sessionId, chatId, contactName, contactNumber)` | Send contact card |
-| `sendSticker(sessionId, chatId, stickerUrl)` | Send sticker |
-| `reply(sessionId, chatId, quotedMessageId, text)` | Reply to a message |
-| `forward(sessionId, fromChatId, toChatId, messageId)` | Forward a message |
-| `react(sessionId, chatId, messageId, emoji)` | Add emoji reaction |
-| `deleteMessage(sessionId, chatId, messageId, forEveryone)` | Delete message |
-| `sendBulk(sessionId, SendBulkMessageRequest)` | Send batch messages |
-| `getBatchStatus(sessionId, batchId)` | Poll bulk batch status |
-| `cancelBatch(sessionId, batchId)` | Cancel running batch |
-| `getMessages(sessionId, chatId, limit, offset)` | Get message history |
-
-**Chat ID format:**
-- Individual: `"628123456789@c.us"` (the SDK auto-appends `@c.us` for bare numbers)
-- Group: `"120363000123456789@g.us"`
+```java
+OpenWAClient client = OpenWAClient.builder()
+        .baseUrl("http://localhost:2785")
+        .apiKey("my-api-key")
+        .transport(new HttpTransport() {
+            @Override
+            public <T> T execute(String method, String url, Object requestBody, Class<T> responseType, java.util.Map<String, String> headers) {
+                // Your custom HTTP implementation (e.g. Apache HttpClient, Java 11 HttpClient, WebClient)
+                return null; 
+            }
+        })
+        .build();
+```
 
 ---
 
-### AuthClient (requires admin API key)
+## API Reference
+
+### `SessionClient`
+Used to manage the life cycle of WhatsApp sessions.
 
 | Method | Description |
 |---|---|
-| `createApiKey(String name)` | Create a new API key |
-| `createApiKey(CreateApiKeyRequest)` | Create with role/IP restrictions |
-| `listApiKeys()` | List all API keys |
-| `getApiKey(String id)` | Get one API key |
-| `updateApiKey(String id, Map updates)` | Update API key |
-| `deleteApiKey(String id)` | Delete API key |
-| `revokeApiKey(String id)` | Deactivate API key |
+| `create(String name)` | Creates a new session with default settings. |
+| `create(CreateSessionRequest)` | Creates a session with custom proxies or arguments. |
+| `listAll()` | Lists all sessions registered in OpenWA. |
+| `findById(String sessionId)` | Gets metadata about a specific session. |
+| `delete(String sessionId)` | Deletes a session and clean its storage. |
+| `start(String sessionId)` | Connects the session to the browser/WhatsApp Web. |
+| `stop(String sessionId)` | Disconnects the session. |
+| `getQRCode(String sessionId)` | Returns the current Base64 QR Code string. |
+| `getStatus(String sessionId)` | Gets the session state (`qr_ready`, `ready`, etc.). |
+| `getGroups(String sessionId)` | Lists all group chats for the active session. |
 
 ---
 
-### WebhookClient
+### `MessageClient`
+Sends messages, manages media, replies, and manages chat interactivity.
 
 | Method | Description |
 |---|---|
-| `create(sessionId, url, events...)` | Create a webhook |
-| `listBySession(String sessionId)` | List webhooks for session |
-| `findById(sessionId, webhookId)` | Get webhook details |
-| `update(sessionId, webhookId, updates)` | Update a webhook |
-| `delete(sessionId, webhookId)` | Delete a webhook |
-| `test(sessionId, webhookId)` | Send test payload |
+| `sendText(sessionId, chatId, text)` | Sends a plain text message. |
+| `sendImage(sessionId, chatId, imageUrl, caption)` | Sends an image from a public URL. |
+| `sendImageBase64(sessionId, chatId, base64, mimetype, caption)` | Sends an image encoded in Base64. |
+| `sendVideo(sessionId, chatId, videoUrl, caption)` | Sends a video file from a URL. |
+| `sendAudio(sessionId, chatId, audioUrl)` | Sends an audio track/voice note. |
+| `sendDocument(sessionId, chatId, url, filename, caption)` | Sends a document or attachment. |
+| `sendLocation(sessionId, chatId, lat, lng, name, address)` | Sends a location pin. |
+| `sendContact(sessionId, chatId, contactName, contactNumber)` | Sends a contact card (VCF). |
+| `sendSticker(sessionId, chatId, stickerUrl)` | Sends a sticker from a URL. |
+| `reply(sessionId, chatId, quotedMessageId, text)` | Replies to a specific message ID. |
+| `forward(sessionId, fromChatId, toChatId, messageId)` | Forwards an existing message. |
+| `react(sessionId, chatId, messageId, emoji)` | Reacts to a message with an emoji. |
+| `deleteMessage(sessionId, chatId, messageId, forEveryone)` | Deletes a message. |
+| `sendBulk(sessionId, SendBulkMessageRequest)` | Submits a batch of bulk messages. |
+| `getBatchStatus(sessionId, batchId)` | Returns the progress/status of a bulk batch. |
+| `cancelBatch(sessionId, batchId)` | Cancels a running bulk transmission. |
 
-**Available webhook events:**
-`message.received`, `message.sent`, `message.ack`, `message.revoked`,
-`session.status`, `session.qr`, `session.authenticated`, `session.disconnected`,
-`group.join`, `group.leave`, `group.update`
+---
+
+### `AuthClient` (Requires Admin API Key)
+Manages credentials and security tokens.
+
+| Method | Description |
+|---|---|
+| `createApiKey(String name)` | Generates a new API token. |
+| `createApiKey(CreateApiKeyRequest)` | Generates a new token with specific role/IP restrictions. |
+| `listApiKeys()` | Lists all created API keys. |
+| `getApiKey(String id)` | Retrieves details of an API key. |
+| `updateApiKey(String id, Map updates)` | Modifies scopes or roles of an API key. |
+| `deleteApiKey(String id)` | Deletes an API key. |
+
+---
+
+### `WebhookClient`
+Binds server endpoints to receive incoming messages, status updates, or group events.
+
+| Method | Description |
+|---|---|
+| `create(sessionId, url, events...)` | Creates a webhook subscription. |
+| `listBySession(String sessionId)` | Lists active webhooks for a session. |
+| `delete(sessionId, webhookId)` | Unregisters a webhook. |
+| `test(sessionId, webhookId)` | Submits a test payload to verify endpoint connectivity. |
 
 ---
 
 ## Error Handling
 
-All SDK methods throw `OpenWAException` (a `RuntimeException`) on failure:
+All client methods throw a runtime exception `OpenWAException` when a gateway request fails:
 
 ```java
 import io.github.openwa.exception.OpenWAException;
 
 try {
-    MessageResponse msg = messageClient.sendText(sessionId, "628123456789", "Hello!");
+    messageClient.sendText(sessionId, "1234567890", "Hello");
 } catch (OpenWAException e) {
-    System.err.println("HTTP Status: " + e.getHttpStatus());
-    System.err.println("Response:    " + e.getResponseBody());
+    System.err.println("Failed with status: " + e.getHttpStatus()); // e.g. 404, 401
+    System.err.println("API Response: " + e.getResponseBody());
 }
 ```
 
 ---
 
-## Running Tests
+## License
 
-```bash
-cd C:\Users\Sam\Desktop\Workspace\open-wa-java
-mvn test
-```
+This project is open-source and licensed under the [MIT License](LICENSE).

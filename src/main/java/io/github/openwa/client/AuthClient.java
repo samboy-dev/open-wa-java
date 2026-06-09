@@ -10,10 +10,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Client for the OpenWA Auth / API-Key management API
- * ({@code /api/auth/api-keys}).
+ * Handles operations related to credentials, scopes, and API key management.
  *
- * <p>All operations require an <b>admin</b>-level API key.
+ * <p><strong>Security Warning:</strong> These endpoints allow provisioning and revoking
+ * keys that access your gateway. Therefore, all methods in this class require an
+ * <strong>admin</strong>-level API key to authenticate.</p>
  */
 public class AuthClient {
 
@@ -24,36 +25,43 @@ public class AuthClient {
     }
 
     // =========================================================================
-    // CRUD
+    // CRUD Operations
     // =========================================================================
 
     /**
-     * Creates a new API key with an optional role.
+     * Generates a new API key with a user-friendly name.
      *
-     * <p>The full raw key is returned <b>only once</b> in
-     * {@link ApiKeyResponse#getApiKey()} — store it immediately.
+     * <p><strong>Important Note:</strong> The fully unmasked raw API key is returned
+     * <strong>only once</strong> in the return value's {@link ApiKeyResponse#getApiKey()} field.
+     * Save it immediately; once this call returns, there is no way to retrieve it again
+     * (subsequent lookups will redact the key for safety).</p>
      *
-     * @param name descriptive name (3–100 chars)
-     * @return the created key with the raw value in {@code apiKey}
+     * @param name A descriptive name to identify the purpose of this key (e.g. "Dev-Billing-Service").
+     * @return The created API key metadata, containing the unmasked token.
      */
     public ApiKeyResponse createApiKey(String name) {
         return http.post("/auth/api-keys", new CreateApiKeyRequest(name), ApiKeyResponse.class);
     }
 
     /**
-     * Creates a new API key with advanced options (role, IP whitelist, etc.).
+     * Generates a new API key using advanced configurations, allowing you to restrict
+     * the token's role, bind it to specific IP addresses, or associate it with specific sessions.
      *
-     * @param request fully populated request body
-     * @return the created key with the raw value in {@code apiKey}
+     * <p>Similar to the simple creation method, the unmasked token is returned
+     * <strong>only once</strong>. Ensure your application saves it upon creation.</p>
+     *
+     * @param request The advanced parameters configuration.
+     * @return The created API key metadata, containing the unmasked token.
      */
     public ApiKeyResponse createApiKey(CreateApiKeyRequest request) {
         return http.post("/auth/api-keys", request, ApiKeyResponse.class);
     }
 
     /**
-     * Lists all API keys (credentials redacted – only prefixes are shown).
+     * Lists all API keys registered on this OpenWA instance.
+     * For security reasons, the tokens themselves are masked or redacted in the response list.
      *
-     * @return list of all API key records
+     * @return A list of all API key records.
      */
     public List<ApiKeyResponse> listApiKeys() {
         JavaType listType = http.getMapper()
@@ -63,60 +71,62 @@ public class AuthClient {
     }
 
     /**
-     * Returns details of a single API key by its UUID.
+     * Retrieves the metadata of a single API key record using its unique UUID.
+     * The token value will be masked.
      *
-     * @param apiKeyId the API key UUID
-     * @return the matching API key record
+     * @param apiKeyId The unique UUID of the API key record.
+     * @return The corresponding API key details.
      */
     public ApiKeyResponse getApiKey(String apiKeyId) {
         return http.get("/auth/api-keys/" + apiKeyId, ApiKeyResponse.class);
     }
 
     /**
-     * Updates name / role / IP whitelist of an existing API key.
+     * Updates an existing API key's configuration, such as changing its descriptive name,
+     * modifying its IP whitelist, or adjusting the sessions it is allowed to control.
      *
-     * @param apiKeyId the API key UUID
-     * @param updates  map of fields to update (name, role, allowedIps, allowedSessions, expiresAt)
-     * @return the updated API key record
+     * @param apiKeyId The unique UUID of the API key record.
+     * @param updates  A map of fields to update (e.g., name, role, allowedIps, allowedSessions).
+     * @return The updated API key metadata.
      */
     public ApiKeyResponse updateApiKey(String apiKeyId, Map<String, Object> updates) {
         return http.put("/auth/api-keys/" + apiKeyId, updates, ApiKeyResponse.class);
     }
 
     /**
-     * Permanently deletes an API key.
+     * Permanently deletes an API key record. Any clients or integrations using the associated
+     * token will be immediately blocked from accessing the gateway.
      *
-     * @param apiKeyId the API key UUID
+     * @param apiKeyId The unique UUID of the API key to delete.
      */
     public void deleteApiKey(String apiKeyId) {
         http.delete("/auth/api-keys/" + apiKeyId);
     }
 
     /**
-     * Revokes (deactivates) an API key without deleting it.
+     * Deactivates (revokes) an API key without permanently deleting its metadata.
+     * You can use this to temporarily disable access for a credential.
      *
-     * @param apiKeyId the API key UUID
-     * @return the updated API key record with {@code active=false}
+     * @param apiKeyId The unique UUID of the API key to revoke.
+     * @return The updated API key record showing {@code active = false}.
      */
     public ApiKeyResponse revokeApiKey(String apiKeyId) {
         return http.post("/auth/api-keys/" + apiKeyId + "/revoke", ApiKeyResponse.class);
     }
 
     // =========================================================================
-    // Validation shortcut
+    // Security Verification
     // =========================================================================
 
     /**
-     * Validates an API key and returns its active status and role.
+     * Verifies the authenticity and permissions of the API key configured on the current client.
      *
-     * @param apiKey the raw API key value to validate
-     * @return map with {@code valid} (boolean) and {@code role} (string) keys
+     * @param apiKey The raw API key token to inspect.
+     * @return A map containing validation results, including {@code valid} (boolean) and {@code role} (string).
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> validateApiKey(String apiKey) {
-        // The validate endpoint reads the key from the X-API-Key header,
-        // which is already injected by OpenWAHttpClient.
-        // This method is a convenience wrapper for the validate endpoint.
+        // Note: The validate endpoint uses the client's current X-API-Key header to perform validation checks.
         return http.get("/auth/validate", Map.class);
     }
 }
