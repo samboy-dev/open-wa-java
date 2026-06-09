@@ -3,19 +3,23 @@ package io.github.openwa.http;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.openwa.exception.OpenWAException;
-import okhttp3.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Internal HTTP transport layer.
+ * Internal HTTP transport layer for the OpenWA Java SDK.
  *
- * <p>Handles request building, {@code X-API-Key} header injection,
- * response code validation, and JSON (de)serialisation.
- * All SDK clients delegate their HTTP calls to this class.
+ * <p>Handles URL construction, {@code X-API-Key} header injection,
+ * response-code validation, and JSON (de)serialisation via Jackson.
+ * All SDK sub-clients ({@code SessionClient}, {@code MessageClient}, …)
+ * delegate their HTTP calls to this class.
+ *
+ * <p>The actual HTTP work is delegated to the injected {@link HttpTransport},
+ * which can be OkHttp, Spring {@code RestTemplate}, or any custom adapter.
  *
  * <p><b>Not intended for direct use by application code.</b>
  */
@@ -23,19 +27,17 @@ public class OpenWAHttpClient {
 
     private static final Logger log = LoggerFactory.getLogger(OpenWAHttpClient.class);
 
-    private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
+    private final HttpTransport transport;
+    private final ObjectMapper  mapper;
+    private final String        baseUrl;
+    private final String        apiKey;
 
-    private final OkHttpClient okHttp;
-    private final ObjectMapper mapper;
-    private final String baseUrl;
-    private final String apiKey;
-
-    public OpenWAHttpClient(OkHttpClient okHttp, ObjectMapper mapper,
+    public OpenWAHttpClient(HttpTransport transport, ObjectMapper mapper,
                             String baseUrl, String apiKey) {
-        this.okHttp  = okHttp;
-        this.mapper  = mapper;
-        this.baseUrl = baseUrl;
-        this.apiKey  = apiKey;
+        this.transport = transport;
+        this.mapper    = mapper;
+        this.baseUrl   = baseUrl;
+        this.apiKey    = apiKey;
     }
 
     // =========================================================================
@@ -47,8 +49,7 @@ public class OpenWAHttpClient {
      * {@code responseType}.
      */
     public <T> T get(String path, Class<T> responseType) {
-        Request request = buildRequest(path).get().build();
-        return execute(request, mapper.constructType(responseType));
+        return get(path, mapper.constructType(responseType));
     }
 
     /**
@@ -56,8 +57,16 @@ public class OpenWAHttpClient {
      * {@link JavaType} (useful for generic collections).
      */
     public <T> T get(String path, JavaType javaType) {
-        Request request = buildRequest(path).get().build();
-        return execute(request, javaType);
+        String url = buildUrl(path);
+        log.debug("OpenWA GET {}", url);
+        try {
+            String body = transport.get(url, commonHeaders());
+            return handleResponse(body, javaType);
+        } catch (OpenWAException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new OpenWAException("HTTP communication error: " + e.getMessage(), e);
+        }
     }
 
     // =========================================================================
@@ -68,30 +77,32 @@ public class OpenWAHttpClient {
      * Performs a POST with a JSON body and deserialises the response.
      */
     public <T> T post(String path, Object body, Class<T> responseType) {
-        Request request = buildRequest(path)
-                .post(toJsonBody(body))
-                .build();
-        return execute(request, mapper.constructType(responseType));
+        return post(path, body, mapper.constructType(responseType));
     }
 
     /**
      * Performs a POST with a JSON body and deserialises via a {@link JavaType}.
      */
     public <T> T post(String path, Object body, JavaType javaType) {
-        Request request = buildRequest(path)
-                .post(toJsonBody(body))
-                .build();
-        return execute(request, javaType);
+        String url = buildUrl(path);
+        log.debug("OpenWA POST {}", url);
+        try {
+            String jsonBody = mapper.writeValueAsString(body);
+            log.debug("OpenWA request body: {}", jsonBody);
+            String responseBody = transport.post(url, commonHeaders(), jsonBody);
+            return handleResponse(responseBody, javaType);
+        } catch (OpenWAException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new OpenWAException("HTTP communication error: " + e.getMessage(), e);
+        }
     }
 
     /**
      * Performs a POST with an empty body (e.g. start / stop session).
      */
     public <T> T post(String path, Class<T> responseType) {
-        Request request = buildRequest(path)
-                .post(RequestBody.create(JSON, "{}"))
-                .build();
-        return execute(request, mapper.constructType(responseType));
+        return post(path, emptyBody(), mapper.constructType(responseType));
     }
 
     // =========================================================================
@@ -99,10 +110,18 @@ public class OpenWAHttpClient {
     // =========================================================================
 
     public <T> T put(String path, Object body, Class<T> responseType) {
-        Request request = buildRequest(path)
-                .put(toJsonBody(body))
-                .build();
-        return execute(request, mapper.constructType(responseType));
+        String url = buildUrl(path);
+        log.debug("OpenWA PUT {}", url);
+        try {
+            String jsonBody = mapper.writeValueAsString(body);
+            log.debug("OpenWA request body: {}", jsonBody);
+            String responseBody = transport.put(url, commonHeaders(), jsonBody);
+            return handleResponse(responseBody, mapper.constructType(responseType));
+        } catch (OpenWAException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new OpenWAException("HTTP communication error: " + e.getMessage(), e);
+        }
     }
 
     // =========================================================================
@@ -113,8 +132,19 @@ public class OpenWAHttpClient {
      * Performs a DELETE request; discards the response body (204 No Content).
      */
     public void delete(String path) {
-        Request request = buildRequest(path).delete().build();
-        executeVoid(request);
+        String url = buildUrl(path);
+        log.debug("OpenWA DELETE {}", url);
+        try {
+            transport.delete(url, commonHeaders());
+            int status = transport.lastStatusCode();
+            if (status >= 400) {
+                throw new OpenWAException(status, "");
+            }
+        } catch (OpenWAException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new OpenWAException("HTTP communication error: " + e.getMessage(), e);
+        }
     }
 
     // =========================================================================
@@ -126,57 +156,33 @@ public class OpenWAHttpClient {
         return mapper;
     }
 
-    private Request.Builder buildRequest(String path) {
-        String url = baseUrl + "/api" + path;
-        log.debug("OpenWA request: {}", url);
-        return new Request.Builder()
-                .url(url)
-                .addHeader("X-API-Key", apiKey)
-                .addHeader("Accept", "application/json");
+    private String buildUrl(String path) {
+        return baseUrl + "/api" + path;
     }
 
-    private RequestBody toJsonBody(Object obj) {
-        try {
-            String json = mapper.writeValueAsString(obj);
-            log.debug("OpenWA request body: {}", json);
-            return RequestBody.create(JSON, json);
-        } catch (IOException e) {
-            throw new OpenWAException("Failed to serialise request body: " + e.getMessage(), e);
-        }
+    private Map<String, String> commonHeaders() {
+        Map<String, String> headers = new LinkedHashMap<String, String>();
+        headers.put("X-API-Key", apiKey);
+        headers.put("Accept",    "application/json");
+        return headers;
     }
 
-    private <T> T execute(Request request, JavaType javaType) {
-        try (Response response = okHttp.newCall(request).execute()) {
-            String body = response.body() != null ? response.body().string() : "";
-            log.debug("OpenWA response [{}]: {}", response.code(), body);
-
-            if (!response.isSuccessful()) {
-                throw new OpenWAException(response.code(), body);
-            }
-
-            if (body.isEmpty() || javaType.getRawClass() == Void.class) {
-                return null;
-            }
-
-            return mapper.readValue(body, javaType);
-        } catch (OpenWAException e) {
-            throw e;
-        } catch (IOException e) {
-            throw new OpenWAException("HTTP communication error: " + e.getMessage(), e);
-        }
+    private static Map<String, Object> emptyBody() {
+        return new LinkedHashMap<String, Object>();
     }
 
-    private void executeVoid(Request request) {
-        try (Response response = okHttp.newCall(request).execute()) {
-            String body = response.body() != null ? response.body().string() : "";
-            log.debug("OpenWA response [{}]: {}", response.code(), body);
-            if (!response.isSuccessful()) {
-                throw new OpenWAException(response.code(), body);
-            }
-        } catch (OpenWAException e) {
-            throw e;
-        } catch (IOException e) {
-            throw new OpenWAException("HTTP communication error: " + e.getMessage(), e);
+    private <T> T handleResponse(String body, JavaType javaType) throws IOException {
+        int status = transport.lastStatusCode();
+        log.debug("OpenWA response [{}]: {}", status, body);
+
+        if (status >= 400) {
+            throw new OpenWAException(status, body);
         }
+
+        if (body == null || body.isEmpty() || javaType.getRawClass() == Void.class) {
+            return null;
+        }
+
+        return mapper.readValue(body, javaType);
     }
 }

@@ -44,6 +44,10 @@ public class WebhookClient {
 
     /**
      * Creates a webhook using a fully populated request object.
+     *
+     * @param sessionId the session UUID
+     * @param request   fully populated webhook request
+     * @return the created webhook
      */
     public WebhookResponse create(String sessionId, CreateWebhookRequest request) {
         return http.post(webhookPath(sessionId), request, WebhookResponse.class);
@@ -51,6 +55,9 @@ public class WebhookClient {
 
     /**
      * Lists all webhooks registered for a session.
+     *
+     * @param sessionId the session UUID
+     * @return list of webhooks for the session
      */
     public List<WebhookResponse> listBySession(String sessionId) {
         JavaType listType = http.getMapper()
@@ -61,6 +68,10 @@ public class WebhookClient {
 
     /**
      * Returns a single webhook by its UUID.
+     *
+     * @param sessionId the session UUID
+     * @param webhookId the webhook UUID
+     * @return the matching webhook
      */
     public WebhookResponse findById(String sessionId, String webhookId) {
         return http.get(webhookPath(sessionId) + "/" + webhookId, WebhookResponse.class);
@@ -69,7 +80,10 @@ public class WebhookClient {
     /**
      * Updates a webhook (URL, events, secret, headers, retryCount, active flag).
      *
-     * @param updates map of fields to update
+     * @param sessionId the session UUID
+     * @param webhookId the webhook UUID
+     * @param updates   map of fields to update
+     * @return the updated webhook
      */
     public WebhookResponse update(String sessionId, String webhookId, Map<String, Object> updates) {
         return http.put(webhookPath(sessionId) + "/" + webhookId, updates, WebhookResponse.class);
@@ -77,6 +91,9 @@ public class WebhookClient {
 
     /**
      * Permanently deletes a webhook.
+     *
+     * @param sessionId the session UUID
+     * @param webhookId the webhook UUID
      */
     public void delete(String sessionId, String webhookId) {
         http.delete(webhookPath(sessionId) + "/" + webhookId);
@@ -89,6 +106,8 @@ public class WebhookClient {
     /**
      * Sends a test payload to the webhook URL and returns the result.
      *
+     * @param sessionId the session UUID
+     * @param webhookId the webhook UUID
      * @return map with {@code success} (boolean), optional {@code statusCode} (int),
      *         and optional {@code error} (string) keys
      */

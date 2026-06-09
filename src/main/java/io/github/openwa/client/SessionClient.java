@@ -57,6 +57,8 @@ public class SessionClient {
 
     /**
      * Returns all sessions registered in OpenWA.
+     *
+     * @return list of all sessions
      */
     public List<SessionResponse> listAll() {
         JavaType listType = http.getMapper()
@@ -67,6 +69,9 @@ public class SessionClient {
 
     /**
      * Returns a single session by its UUID.
+     *
+     * @param sessionId the session UUID
+     * @return the matching session
      */
     public SessionResponse findById(String sessionId) {
         return http.get("/sessions/" + sessionId, SessionResponse.class);

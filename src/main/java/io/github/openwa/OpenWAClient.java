@@ -8,26 +8,38 @@ import io.github.openwa.client.AuthClient;
 import io.github.openwa.client.MessageClient;
 import io.github.openwa.client.SessionClient;
 import io.github.openwa.client.WebhookClient;
+import io.github.openwa.http.HttpTransport;
 import io.github.openwa.http.OpenWAHttpClient;
-import okhttp3.OkHttpClient;
-
-import java.util.concurrent.TimeUnit;
 
 /**
  * Main entry point for the OpenWA Java SDK.
  *
  * <p>Create an instance via the {@link Builder}:
  * <pre>{@code
+ * // Option 1 – OkHttp auto-detected (if okhttp3 is on the classpath)
  * OpenWAClient client = OpenWAClient.builder()
  *     .baseUrl("http://localhost:2785")
  *     .apiKey("your-api-key")
+ *     .build();
+ *
+ * // Option 2 – Spring Boot / RestTemplate (no OkHttp required)
+ * OpenWAClient client = OpenWAClient.builder()
+ *     .baseUrl("http://localhost:2785")
+ *     .apiKey("your-api-key")
+ *     .transport(myRestTemplate)   // accepts RestTemplate directly
+ *     .build();
+ *
+ * // Option 3 – custom HttpTransport adapter
+ * OpenWAClient client = OpenWAClient.builder()
+ *     .baseUrl("http://localhost:2785")
+ *     .apiKey("your-api-key")
+ *     .transport(new MyCustomTransport())
  *     .build();
  *
  * // Use typed sub-clients
  * SessionResponse session = client.sessions().create("my-bot");
  * client.sessions().start(session.getId());
  * QRCodeResponse qr = client.sessions().getQRCode(session.getId());
- *
  * client.messages().sendText(session.getId(), "1234567890@c.us", "Hello!");
  * }</pre>
  */
@@ -35,20 +47,16 @@ public class OpenWAClient {
 
     private final SessionClient sessions;
     private final MessageClient messages;
-    private final AuthClient auth;
+    private final AuthClient    auth;
     private final WebhookClient webhooks;
 
     private OpenWAClient(Builder builder) {
         ObjectMapper mapper = buildObjectMapper();
 
-        OkHttpClient okHttpClient = new OkHttpClient.Builder()
-                .connectTimeout(builder.connectTimeoutSeconds, TimeUnit.SECONDS)
-                .readTimeout(builder.readTimeoutSeconds, TimeUnit.SECONDS)
-                .writeTimeout(builder.writeTimeoutSeconds, TimeUnit.SECONDS)
-                .build();
+        HttpTransport transport = resolveTransport(builder);
 
         OpenWAHttpClient httpClient = new OpenWAHttpClient(
-                okHttpClient,
+                transport,
                 mapper,
                 builder.baseUrl,
                 builder.apiKey
@@ -68,39 +76,29 @@ public class OpenWAClient {
      * Returns the {@link SessionClient} for creating, starting, stopping,
      * and querying WhatsApp sessions.
      */
-    public SessionClient sessions() {
-        return sessions;
-    }
+    public SessionClient sessions() { return sessions; }
 
     /**
      * Returns the {@link MessageClient} for sending text, media, bulk
      * messages and more.
      */
-    public MessageClient messages() {
-        return messages;
-    }
+    public MessageClient messages() { return messages; }
 
     /**
      * Returns the {@link AuthClient} for managing API keys.
      */
-    public AuthClient auth() {
-        return auth;
-    }
+    public AuthClient auth() { return auth; }
 
     /**
      * Returns the {@link WebhookClient} for creating and managing webhooks.
      */
-    public WebhookClient webhooks() {
-        return webhooks;
-    }
+    public WebhookClient webhooks() { return webhooks; }
 
     // -------------------------------------------------------------------------
     // Builder
     // -------------------------------------------------------------------------
 
-    /**
-     * Creates a new {@link Builder}.
-     */
+    /** Creates a new {@link Builder}. */
     public static Builder builder() {
         return new Builder();
     }
@@ -108,24 +106,26 @@ public class OpenWAClient {
     /** Fluent builder for {@link OpenWAClient}. */
     public static class Builder {
 
-        private String baseUrl = "http://localhost:2785";
-        private String apiKey;
-        private long connectTimeoutSeconds = 10;
-        private long readTimeoutSeconds    = 30;
-        private long writeTimeoutSeconds   = 30;
+        private String        baseUrl                = "http://localhost:2785";
+        private String        apiKey;
+        private HttpTransport transport;
+        private long          connectTimeoutSeconds  = 10;
+        private long          readTimeoutSeconds     = 30;
+        private long          writeTimeoutSeconds    = 30;
 
         private Builder() {}
 
         /**
          * Base URL of the running OpenWA instance, e.g.
-         * {@code "http://localhost:2785"}.  The trailing slash is optional.
+         * {@code "http://localhost:2785"}.  Trailing slash is optional.
          */
         public Builder baseUrl(String baseUrl) {
             if (baseUrl == null || baseUrl.isEmpty()) {
                 throw new IllegalArgumentException("baseUrl must not be null or empty");
             }
-            // Strip trailing slash for consistency
-            this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+            this.baseUrl = baseUrl.endsWith("/")
+                    ? baseUrl.substring(0, baseUrl.length() - 1)
+                    : baseUrl;
             return this;
         }
 
@@ -138,19 +138,52 @@ public class OpenWAClient {
             return this;
         }
 
-        /** TCP connection timeout in seconds (default: 10). */
+        /**
+         * Plugs in a custom {@link HttpTransport}.
+         *
+         * <p>Use this when your project does not have OkHttp on the classpath.
+         * See {@link io.github.openwa.http.RestTemplateTransport} for a ready-made
+         * Spring adapter, or implement {@link HttpTransport} yourself.
+         *
+         * <p>When this is set, {@link #connectTimeout}, {@link #readTimeout}, and
+         * {@link #writeTimeout} are ignored (configure timeouts on your transport).
+         */
+        public Builder transport(HttpTransport transport) {
+            this.transport = transport;
+            return this;
+        }
+
+        /**
+         * Convenience overload that wraps a Spring {@link org.springframework.web.client.RestTemplate}
+         * in a {@link io.github.openwa.http.RestTemplateTransport}.
+         *
+         * <pre>{@code
+         * .transport(restTemplate)
+         * }</pre>
+         *
+         * <p>Requires {@code spring-web} on the classpath. Configure timeouts directly
+         * on the {@code RestTemplate} / its {@code ClientHttpRequestFactory}.
+         *
+         * @param restTemplate a pre-configured Spring {@code RestTemplate}
+         */
+        public Builder transport(org.springframework.web.client.RestTemplate restTemplate) {
+            this.transport = new io.github.openwa.http.RestTemplateTransport(restTemplate);
+            return this;
+        }
+
+        /** TCP connection timeout in seconds (default: 10). Ignored when a custom transport is set. */
         public Builder connectTimeout(long seconds) {
             this.connectTimeoutSeconds = seconds;
             return this;
         }
 
-        /** Socket read timeout in seconds (default: 30). */
+        /** Socket read timeout in seconds (default: 30). Ignored when a custom transport is set. */
         public Builder readTimeout(long seconds) {
             this.readTimeoutSeconds = seconds;
             return this;
         }
 
-        /** Socket write timeout in seconds (default: 30). */
+        /** Socket write timeout in seconds (default: 30). Ignored when a custom transport is set. */
         public Builder writeTimeout(long seconds) {
             this.writeTimeoutSeconds = seconds;
             return this;
@@ -168,6 +201,38 @@ public class OpenWAClient {
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    /**
+     * Resolves the {@link HttpTransport} to use.
+     *
+     * <ol>
+     *   <li>If the caller supplied one via {@link Builder#transport}, use it.</li>
+     *   <li>Otherwise try to auto-create {@link io.github.openwa.http.OkHttpTransport}
+     *       via reflection — succeeds only if {@code okhttp3} is on the classpath.</li>
+     *   <li>If OkHttp is absent, throw a clear, actionable error.</li>
+     * </ol>
+     */
+    private static HttpTransport resolveTransport(Builder builder) {
+        if (builder.transport != null) {
+            return builder.transport;
+        }
+
+        // Auto-detect OkHttp without a hard compile-time dependency.
+        try {
+            Class.forName("okhttp3.OkHttpClient");
+            return new io.github.openwa.http.OkHttpTransport(
+                    builder.connectTimeoutSeconds,
+                    builder.readTimeoutSeconds,
+                    builder.writeTimeoutSeconds);
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException(
+                    "No HttpTransport configured and OkHttp (okhttp3) is not on the classpath.\n" +
+                    "Either:\n" +
+                    "  (a) Add okhttp3:okhttp as a dependency, OR\n" +
+                    "  (b) Call .transport(yourRestTemplate) / .transport(yourCustomAdapter) " +
+                    "on the builder.");
+        }
+    }
 
     private static ObjectMapper buildObjectMapper() {
         ObjectMapper mapper = new ObjectMapper();

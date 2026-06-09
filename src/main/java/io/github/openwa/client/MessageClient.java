@@ -38,6 +38,10 @@ public class MessageClient {
 
     /**
      * Sends a plain text message using a pre-built request object.
+     *
+     * @param sessionId the session UUID
+     * @param request   fully populated send-text request
+     * @return message response containing the WhatsApp message ID and timestamp
      */
     public MessageResponse sendText(String sessionId, SendTextRequest request) {
         return http.post(messagePath(sessionId) + "/send-text", request, MessageResponse.class);
@@ -49,6 +53,11 @@ public class MessageClient {
 
     /**
      * Sends an image from a publicly accessible URL.
+     *
+     * @param sessionId the session UUID
+     * @param chatId    recipient chat ID
+     * @param imageUrl  publicly accessible image URL
+     * @return message response
      */
     public MessageResponse sendImage(String sessionId, String chatId, String imageUrl) {
         return sendImage(sessionId, chatId, imageUrl, null);
@@ -95,6 +104,11 @@ public class MessageClient {
 
     /**
      * Sends an audio/voice message from a publicly accessible URL.
+     *
+     * @param sessionId the session UUID
+     * @param chatId    recipient chat ID
+     * @param audioUrl  publicly accessible audio URL
+     * @return message response
      */
     public MessageResponse sendAudio(String sessionId, String chatId, String audioUrl) {
         SendMediaRequest req = SendMediaRequest.fromUrl(normaliseChatId(chatId), audioUrl);
@@ -159,6 +173,11 @@ public class MessageClient {
 
     /**
      * Sends a sticker from a URL.
+     *
+     * @param sessionId  the session UUID
+     * @param chatId     recipient chat ID
+     * @param stickerUrl publicly accessible sticker image URL
+     * @return message response
      */
     public MessageResponse sendSticker(String sessionId, String chatId, String stickerUrl) {
         SendMediaRequest req = SendMediaRequest.fromUrl(normaliseChatId(chatId), stickerUrl);

@@ -42,6 +42,9 @@ public class AuthClient {
 
     /**
      * Creates a new API key with advanced options (role, IP whitelist, etc.).
+     *
+     * @param request fully populated request body
+     * @return the created key with the raw value in {@code apiKey}
      */
     public ApiKeyResponse createApiKey(CreateApiKeyRequest request) {
         return http.post("/auth/api-keys", request, ApiKeyResponse.class);
@@ -49,6 +52,8 @@ public class AuthClient {
 
     /**
      * Lists all API keys (credentials redacted – only prefixes are shown).
+     *
+     * @return list of all API key records
      */
     public List<ApiKeyResponse> listApiKeys() {
         JavaType listType = http.getMapper()
@@ -59,6 +64,9 @@ public class AuthClient {
 
     /**
      * Returns details of a single API key by its UUID.
+     *
+     * @param apiKeyId the API key UUID
+     * @return the matching API key record
      */
     public ApiKeyResponse getApiKey(String apiKeyId) {
         return http.get("/auth/api-keys/" + apiKeyId, ApiKeyResponse.class);
@@ -69,6 +77,7 @@ public class AuthClient {
      *
      * @param apiKeyId the API key UUID
      * @param updates  map of fields to update (name, role, allowedIps, allowedSessions, expiresAt)
+     * @return the updated API key record
      */
     public ApiKeyResponse updateApiKey(String apiKeyId, Map<String, Object> updates) {
         return http.put("/auth/api-keys/" + apiKeyId, updates, ApiKeyResponse.class);
@@ -76,6 +85,8 @@ public class AuthClient {
 
     /**
      * Permanently deletes an API key.
+     *
+     * @param apiKeyId the API key UUID
      */
     public void deleteApiKey(String apiKeyId) {
         http.delete("/auth/api-keys/" + apiKeyId);
@@ -83,6 +94,9 @@ public class AuthClient {
 
     /**
      * Revokes (deactivates) an API key without deleting it.
+     *
+     * @param apiKeyId the API key UUID
+     * @return the updated API key record with {@code active=false}
      */
     public ApiKeyResponse revokeApiKey(String apiKeyId) {
         return http.post("/auth/api-keys/" + apiKeyId + "/revoke", ApiKeyResponse.class);
@@ -95,6 +109,7 @@ public class AuthClient {
     /**
      * Validates an API key and returns its active status and role.
      *
+     * @param apiKey the raw API key value to validate
      * @return map with {@code valid} (boolean) and {@code role} (string) keys
      */
     @SuppressWarnings("unchecked")
