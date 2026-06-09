@@ -1,0 +1,92 @@
+# ============================================================
+# Java / Maven – open-wa-java-sdk
+# ============================================================
+
+# Compiled output
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+
+# Maven build output
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+# Local Maven wrapper override
+!.mvn/wrapper/maven-wrapper.properties
+
+# ============================================================
+# IDE – IntelliJ IDEA
+# ============================================================
+.idea/
+*.iws
+*.iml
+*.ipr
+out/
+
+# ============================================================
+# IDE – Eclipse / STS
+# ============================================================
+.project
+.classpath
+.settings/
+.factorypath
+bin/
+
+# ============================================================
+# IDE – VS Code
+# ============================================================
+.vscode/
+
+# ============================================================
+# IDE – NetBeans
+# ============================================================
+nbproject/private/
+nbbuild/
+nbdist/
+.nb-gradle/
+
+# ============================================================
+# OS artefacts
+# ============================================================
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Linux
+*~
+
+# ============================================================
+# Logs & temp files
+# ============================================================
+*.log
+*.tmp
+*.swp
+*.swo
+
+# ============================================================
+# Secrets / credentials (never commit these)
+# ============================================================
+*.env
+.env
+.env.*
+secrets.properties
+application-local.properties
