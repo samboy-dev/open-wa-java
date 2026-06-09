@@ -62,8 +62,9 @@ open-wa-java/
 Include the dependency in your `pom.xml`:
 
 ```xml
+
 <dependency>
-    <groupId>io.github.openwa</groupId>
+    <groupId>io.github.samboy</groupId>
     <artifactId>open-wa-java-sdk</artifactId>
     <version>1.0.0</version>
 </dependency>
@@ -100,8 +101,8 @@ By default, the SDK compiles with OkHttp and Spring Web marked as **optional dep
 If you are writing a standard Java application, instantiate the client using the builder:
 
 ```java
-import io.github.openwa.OpenWAClient;
-import io.github.openwa.model.session.SessionResponse;
+import io.github.samboy.OpenWAClient;
+import io.github.samboy.model.session.SessionResponse;
 
 public class App {
     public static void main(String[] args) {
@@ -147,10 +148,10 @@ The SDK will resolve the HTTP library dynamically during autoconfiguration:
 #### Step C: Inject and Use
 
 ```java
-import io.github.openwa.client.MessageClient;
-import io.github.openwa.client.SessionClient;
-import io.github.openwa.model.message.MessageResponse;
-import io.github.openwa.model.session.SessionResponse;
+import io.github.samboy.client.MessageClient;
+import io.github.samboy.client.SessionClient;
+import io.github.samboy.model.message.MessageResponse;
+import io.github.samboy.model.session.SessionResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -167,7 +168,7 @@ public class NotificationService {
         // Create session if it doesn't exist
         SessionResponse session = sessionClient.create(sessionName);
         String sessionId = session.getId();
-        
+
         // Connect the session to WhatsApp web
         sessionClient.start(sessionId);
 
@@ -275,14 +276,19 @@ Binds server endpoints to receive incoming messages, status updates, or group ev
 All client methods throw a runtime exception `OpenWAException` when a gateway request fails:
 
 ```java
-import io.github.openwa.exception.OpenWAException;
+import io.github.samboy.exception.OpenWAException;
 
-try {
-    messageClient.sendText(sessionId, "1234567890", "Hello");
-} catch (OpenWAException e) {
-    System.err.println("Failed with status: " + e.getHttpStatus()); // e.g. 404, 401
-    System.err.println("API Response: " + e.getResponseBody());
-}
+try{
+        messageClient.sendText(sessionId, "1234567890","Hello");
+}catch(
+OpenWAException e){
+        System.err.
+
+println("Failed with status: "+e.getHttpStatus()); // e.g. 404, 401
+        System.err.
+
+println("API Response: "+e.getResponseBody());
+        }
 ```
 
 ---
